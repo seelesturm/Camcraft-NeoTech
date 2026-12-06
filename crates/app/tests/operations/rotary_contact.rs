@@ -72,7 +72,11 @@ pub fn nearest_point(mesh: &Mesh, centre: Point3) -> Point3 {
 /// more than `radius + tolerance` from the model) also keeps its tip at or
 /// over `bottom - tolerance`, so no cut is outside the bound.
 pub fn bottom_bound(mesh: &Mesh, tip: Point3, axis: V, radius: f64, tolerance: f64, bottom: f64) -> Result<(), String> {
-    let floor = bottom - tolerance;
+    // #5907: a contact exactly on `bottom - tolerance` can read one f64
+    // ulp under it (-4.1000000000000005 against -4.1). Only that rounding
+    // is absorbed: 1e-9 mm, far under any machining tolerance.
+    const ROUNDING: f64 = 1e-9;
+    let floor = bottom - tolerance - ROUNDING;
     let centre = along([tip.x, tip.y, tip.z], axis, radius);
     let touch = nearest_point(mesh, Point3::new(centre[0], centre[1], centre[2]));
     if touch.z < floor {
@@ -105,6 +109,11 @@ fn bottom_bound_refuses_a_cut_under_the_bottom_that_touches_nothing() {
     assert!(bottom_bound(&flat(0.0), low, z, 3.0, 0.1, -4.0).is_err());
     assert!(bottom_bound(&flat(0.0), Point3::new(0.0, 0.0, 0.0), z, 3.0, 0.1, -4.0).is_ok());
     assert!(bottom_bound(&flat(-4.2), Point3::new(0.0, 0.0, -4.2), z, 3.0, 0.1, -4.0).is_err());
+    // #5907: one ulp under the floor is rounding; a micron under it is not.
+    let ulp = -4.1000000000000005;
+    assert!(bottom_bound(&flat(ulp), Point3::new(0.0, 0.0, ulp), z, 3.0, 0.1, -4.0).is_ok());
+    let micron = -4.101;
+    assert!(bottom_bound(&flat(micron), Point3::new(0.0, 0.0, micron), z, 3.0, 0.1, -4.0).is_err());
 }
 
 #[test]
