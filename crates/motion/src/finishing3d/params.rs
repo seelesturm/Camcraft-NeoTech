@@ -149,7 +149,7 @@ pub struct Finish3DParams {
     /// exactly as if this enum had never arrived.
     pub pattern: FinishPattern,
     /// Raster line spacing override, mm. `None` follows the cos-law
-    /// `√(8·r·tol)·min(m_z)` from the tolerance, like the stepdown
+    /// `2·√(tol·(2r − tol))·min(m_z)` from the tolerance, like the stepdown
     /// does for the rings: the tolerance is the author.
     pub stepover: Option<f64>,
     /// Ball-nose diameter, mm.

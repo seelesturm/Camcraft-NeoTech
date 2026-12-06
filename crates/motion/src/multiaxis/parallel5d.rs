@@ -1,7 +1,7 @@
 //! 5-axis parallel (M5.1 stage C): the Z-following raster of
 //! [`crate::finishing3d::parallel`'], with the spindle oriented at
 //! every contact by the lead/lag law. The raster lines are the
-//! pattern's "parallel" half and the scallop cos-law `s = √(8·r·tol)`
+//! pattern's "parallel" half and the scallop cos-law `s = 2·√(tol·(2r − tol))`
 //! (or the explicit stepover) their side step - the stepdown rides
 //! the same ring ladder's law, and steep flanks still finish with
 //! the rings' own level changes inside `parallel`. What stage C adds

@@ -249,9 +249,11 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     consequence(ui, &super::pass_start_row::finish3d_no_ring_order(name));
                 }
                 if !matches!(pattern, camcraft_app::finishing3d::FinishPattern::Waterline) {
-                    // The scallop law on the reference R3 ball -
-                    // sqrt(8 r tol) - seeds the stated spacing.
-                    let seed = (24.0 * tolerance.max(1e-9)).sqrt();
+                    // The exact scallop law (#5907) on the reference R3
+                    // ball - 2 sqrt(tol (2r - tol)) - seeds the stated
+                    // spacing; the tolerance clamps to (0, r] so it stays real.
+                    let t = if tolerance.is_finite() { tolerance.clamp(1e-9, 3.0) } else { 1e-9 };
+                    let seed = 2.0 * (t * (6.0 - t)).sqrt();
                     auto_opt(ui, "Stepover", "Auto", stepover, "scallop law", seed, |ui, s| num(ui, u, s));
                     hint(ui, "Auto: from cusp height and tool by the scallop law, times the slope's cosine. Stated: the flat-ground spacing; on a slope it follows the terrain's cosine");
                     // M2.5 C honesty: Geodesic carries no chord march

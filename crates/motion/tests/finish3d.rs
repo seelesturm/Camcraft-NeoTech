@@ -975,7 +975,7 @@ fn ring_levels(t: &Toolpath) -> Vec<f64> {
 #[test]
 fn the_ladder_reads_the_slope_and_keeps_the_45_degree_law_as_its_ceiling() {
     // M13.9: on the wedge's 20° top (70° from vertical) the waterline's
-    // rungs tighten to `√(8·r·tol)·sin 20°` wherever a band touches
+    // rungs tighten to `scallop_stepover(r, tol)·sin 20°` wherever a band touches
     // that face; the 45° law `2√(r·tol)` is the ceiling everywhere.
     let dz45 = scallop_stepdown(R, TOL);
     let dz20 = scallop_stepover(R, TOL) * 20f64.to_radians().sin();
@@ -1015,11 +1015,17 @@ fn the_ladder_reads_the_slope_and_keeps_the_45_degree_law_as_its_ceiling() {
         assert!(has(&par, z), "the raster's ladder lost its 45° rung {z}: {par:?}");
     }
     assert!(!has(&par, top - dz20), "the raster's ladder tightened: {par:?}");
-    // And ground at the 45° line is the ceiling's own: the cone's
-    // ladder is the fixed 2√(r·tol) walk, rung for rung.
+    // And ground at the 45° line: with the exact stepover (#5907) the
+    // slope law is just under the 2√(r·tol) ceiling there, so the
+    // cone's ladder is the exact law's walk at the facets' own slope,
+    // rung for rung. A 96-facet cone's facets stand at
+    // atan(20 / (20·cos(π/96))), a hair past 45°.
+    let phi = (20.0 / (20.0 * (PI / 96.0).cos())).atan();
+    let dz_cone = scallop_stepover(R, TOL) * phi.sin();
+    assert!(dz_cone < dz45, "the exact 45° rung {dz_cone} is not under the ceiling {dz45}");
     let cone_l = ring_levels(&waterline(&cone(96), &params(16.0, 0.5)).expect("cone waterline"));
     for (k, z) in cone_l.iter().enumerate().take(cone_l.len() - 1) {
-        assert!((z - (16.0 - k as f64 * dz45)).abs() <= 1e-9, "cone rung {k} moved: {cone_l:?}");
+        assert!((z - (16.0 - k as f64 * dz_cone)).abs() <= 1e-9, "cone rung {k} moved: {cone_l:?}");
     }
     // A stated flank spacing is never changed by the slope law.
     let ss = ring_levels(
@@ -1225,7 +1231,25 @@ fn line_starts(t: &Toolpath) -> Vec<f64> {
 
 #[test]
 fn scallop_stepover_law_is_exact_and_total() {
-    assert!((scallop_stepover(3.0, 0.1) - 2.4f64.sqrt()).abs() <= 1e-12);
+    // #5907: the exact law, never the small-cusp sqrt(8 r tol). The cusp
+    // that two balls `s` apart leave on a flat floor is r - sqrt(r² - (s/2)²);
+    // at the law's own step it equals the tolerance, never more.
+    let r = 3.0;
+    for k in [0.01, 0.1, 0.25] {
+        let tol = k * r;
+        let s = scallop_stepover(r, tol);
+        let exact = 2.0 * (tol * (2.0 * r - tol)).sqrt();
+        assert!((s - exact).abs() <= 1e-12, "tol/r {k}: step {s}, exact {exact}");
+        let cusp = r - (r * r - (s / 2.0).powi(2)).sqrt();
+        assert!(cusp <= tol + 1e-9, "tol/r {k}: cusp {cusp} above tol {tol}");
+        assert!((cusp - tol).abs() <= 1e-9, "tol/r {k}: cusp {cusp} is not tol {tol}");
+        assert!(s < (8.0 * r * tol).sqrt(), "tol/r {k}: the small-cusp step came back");
+    }
+    // Total past the cusp's reach: at and past tol = r the balls only
+    // touch, so the step clamps to the ball diameter - never NaN.
+    for tol in [r, 1.5 * r, 2.0 * r, 10.0 * r] {
+        assert_eq!(scallop_stepover(r, tol), 2.0 * r, "tol {tol}");
+    }
     for (r, tol) in [(0.0, 0.1), (3.0, 0.0), (-1.0, 0.1), (3.0, -0.1)] {
         assert_eq!(scallop_stepover(r, tol), 0.0);
     }
@@ -1260,7 +1284,7 @@ fn plateau_parallel_cuts_the_shelf_and_the_rings_take_the_walls() {
 #[ignore = "verdict lane: envelope scan over the 12x96 dome - minutes in debug, seconds in release; run at milestone close with -- --ignored"]
 fn tilted_shelf_lines_are_the_stepover_times_the_cosine() {
     // The cos-law, measured: the raster's line spacing on a 30-degree
-    // slope is sqrt(8 r tol) * cos(alpha) exactly, and the cusp the
+    // slope is scallop_stepover(r, tol) * cos(alpha) exactly, and the cusp the
     // wider-spaced lines would leave stays inside the budget.
     let alpha = PI / 6.0;
     let want = scallop_stepover(R, TOL) * alpha.cos();

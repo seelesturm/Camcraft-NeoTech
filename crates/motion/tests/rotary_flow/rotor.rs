@@ -11,6 +11,7 @@
 //! band.
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
+use camcraft_motion::finishing3d::scallop_stepover;
 use camcraft_motion::multiaxis::{rotary_flow, AxisControl};
 
 use crate::fixture::*;
@@ -188,9 +189,10 @@ fn the_rotor_envelope_stays_gouge_free_on_the_spiral_lap() {
     no_swept_gouge(&path, &facets, 1.0);
     // The scallop verdict: the pass count is the scallop law's own -
     // the spiral changed the links, never the pitch's author. The
-    // band still divides at sqrt(8 * r * tol) = 0.63 mm over the
-    // 4.0 mm width, ceilinged to whole spans.
-    let step = (8.0 * 1.0 * 0.05f64).sqrt();
+    // band still divides at the exact scallop step (#5907)
+    // 2 * sqrt(tol * (2r - tol)) = 0.62 mm over the 4.0 mm width,
+    // ceilinged to whole spans.
+    let step = scallop_stepover(1.0, 0.05);
     let want = (W_V / step).ceil() as usize + 1;
     assert!(
         path.notes.iter().any(|n| n.contains(&format!("{want} flow passes"))),
@@ -250,14 +252,14 @@ fn the_rotor_envelope_stays_gouge_free_at_the_scallop_law() {
     .unwrap();
     no_gouge(&path, &facets, 1.0);
     no_swept_gouge(&path, &facets, 1.0);
-    // The scallop law's own count: sqrt(8 * r * tol) = 0.63 mm over
-    // the 4.0 mm band, ceilinged to whole spans.
+    // The scallop law's own count: the exact step (#5907) of 0.62 mm
+    // over the 4.0 mm band, ceilinged to whole spans.
     let plunges = path
         .moves
         .iter()
         .filter(|m| m.kind == MoveKind::Plunge)
         .count();
-    let step = (8.0 * 1.0 * 0.05f64).sqrt();
+    let step = scallop_stepover(1.0, 0.05);
     let want = (W_V / step).ceil() as usize + 1;
     assert_eq!(plunges, want, "the scallop law did not divide the band");
 }

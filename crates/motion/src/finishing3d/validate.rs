@@ -22,19 +22,27 @@ pub fn scallop_stepdown(r: f64, tol: f64) -> f64 {
     2.0 * (r * tol).sqrt()
 }
 
-/// The raster stepover the same scallop law prescribes sideways: two
-/// Z-following ball paths whose tangent centers are `s·sec α` apart in
-/// the plane normal to the pass leave a cusp `≈ (s·sec α)²/(8r)` on a
-/// facet tilted `α` from horizontal, so `s = √(8·r·tol)·cos α` holds
-/// the cusp at `tol`. The caller multiplies by the model's smallest
-/// shallow `m_z` - one law, the tilt's worst case. Non-positive or
-/// non-finite inputs collapse to 0.0 like the stepdown's.
+/// The raster stepover the same scallop law prescribes sideways (#5907).
+/// Two ball paths of radius `r` that are `w` apart leave the exact cusp
+/// `h = r − √(r² − (w/2)²)`; solved for `h = tol` this gives
+/// `w = 2·√(tol·(2r − tol))`. The small-cusp form `√(8·r·tol)` drops the
+/// `tol²` term, is always the larger step, and leaves a cusp above `tol`.
+/// On a facet tilted `α` from horizontal the tangent centers are
+/// `s·sec α` apart, so `s = w·cos α`: the caller multiplies by the
+/// model's smallest shallow `m_z` - one law, the tilt's worst case.
+/// Total: a tolerance at or past `r` clamps to the ball diameter `2r`
+/// (the balls only touch; `scallop_ceiling` refuses such a tolerance
+/// first), and non-positive or non-finite inputs collapse to 0.0 like
+/// the stepdown's. The result is never NaN.
 #[must_use]
 pub fn scallop_stepover(r: f64, tol: f64) -> f64 {
     if !(r.is_finite() && tol.is_finite()) || r <= 0.0 || tol <= 0.0 {
         return 0.0;
     }
-    (8.0 * r * tol).sqrt()
+    if tol >= r {
+        return 2.0 * r;
+    }
+    2.0 * (tol * (2.0 * r - tol)).sqrt()
 }
 
 /// The scallop law's reach ceiling (M13.9, #37): the spacing at which
@@ -43,13 +51,13 @@ pub fn scallop_stepover(r: f64, tol: f64) -> f64 {
 /// meet and the strip between them is uncut ground, not a scallop. So
 /// a stated `stepover` or `steep_stepover` at or past the ball
 /// diameter is refused by name, never generated into a path whose
-/// verdict would read a "cusp" a full radius tall. The tolerance has
-/// the same ceiling through the auto law: `√(8·r·tol)` - the small-cusp
-/// form of the formula above - reaches `2r` at `tol = r/2`, so a
-/// tolerance at or past half the ball radius is refused too (the
-/// exact formula never lets a cusp reach that tall short of `s = √3·r`;
-/// such a "tolerance" is no finishing promise). Inputs below the
-/// ceiling are untouched: no clamp, no rounding.
+/// verdict would read a "cusp" a full radius tall. A tolerance at or
+/// past half the ball radius is refused too (#5907 keeps this bound):
+/// there the exact auto law `2·√(tol·(2r − tol))` is already `√3·r`
+/// apart, a cusp of half the ball - such a "tolerance" is no finishing
+/// promise. The exact law reaches `2r` only at `tol = r`; the bound
+/// stays at `r/2` so no tolerance that was refused before now passes.
+/// Inputs below the ceiling are untouched: no clamp, no rounding.
 pub(super) fn scallop_ceiling(p: &Finish3DParams) -> Result<(), GenError> {
     let d = p.tool_diameter;
     for (name, s) in [("stepover", p.stepover), ("steep stepover", p.steep_stepover)] {
@@ -63,7 +71,7 @@ pub(super) fn scallop_ceiling(p: &Finish3DParams) -> Result<(), GenError> {
     }
     if p.tolerance >= d / 4.0 {
         return Err(GenError::Invalid(format!(
-            "3D finish tolerance {} mm reaches the scallop ceiling: at half the ball radius ({} mm) the scallop stepover is a full ball diameter",
+            "3D finish tolerance {} mm reaches the scallop ceiling: at half the ball radius ({} mm) the cusp is half the ball tall, not a finish",
             p.tolerance,
             d / 4.0
         )));

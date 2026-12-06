@@ -4,9 +4,10 @@
 //! passes `s` apart along the surface leave a cusp `≈ s²/(8r)`), read
 //! on a Z-level ladder: on ground of slope `φ` from horizontal two
 //! rings `Δz` apart in Z are `s = Δz / sin φ` apart along the surface,
-//! so `Δz = √(8·r·tol)·sin φ` holds the cusp at `tol` - the stated
-//! form `√(8·r·tol)·cos α` with `α = 90° − φ` the surface's tilt from
-//! vertical. At 45° it is `2√(r·tol)`, the ladder's law since M2.2a.
+//! so `Δz = s(tol)·sin φ` holds the cusp at `tol`, with `s(tol)` the
+//! exact stepover `2·√(tol·(2r − tol))` of `scallop_stepover` (#5907) -
+//! the stated form `s(tol)·cos α` with `α = 90° − φ` the surface's tilt
+//! from vertical. The 45° ceiling `2√(r·tol)` (M2.2a) is never exceeded.
 //! Our own derivation; no vendor material consulted.
 //!
 //! ## The law as landed
@@ -16,7 +17,7 @@
 //!   asked which facets a ring in it touches - a facet with upward
 //!   normal `m` is touched at tip-Z `z` when the contact height
 //!   `z + r·(1 − m_z)` lies in its Z range - and the shallowest of
-//!   them writes the step: `Δz = √(8·r·tol)·√(1 − m_z²)`. Asking the
+//!   them writes the step: `Δz = s(tol)·√(1 − m_z²)`. Asking the
 //!   widest band and taking its smallest answer is conservative: a
 //!   facet that only the full-width band reaches can tighten the step,
 //!   never a facet outside it loosen it.

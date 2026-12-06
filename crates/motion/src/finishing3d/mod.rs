@@ -4,7 +4,7 @@
 //! Provenance: Z-level contouring with a ball-nose cutter is textbook
 //! CAM (RS-274-level vocabulary; the rolling-ball/tangent-locus model
 //! is published literature). The parallel raster's cusp law - a
-//! Z-following stepover of `√(8·r·tol)·cos α` between ball paths
+//! Z-following stepover of `2·√(tol·(2r − tol))·cos α` between ball paths
 //! offset `s·sec α` apart, the Huang-Oliver scallop formula specialised
 //! to a tilted plane - and the point-to-triangle distance test are
 //! published geometry (Ericson, Real-Time Collision Detection, for the

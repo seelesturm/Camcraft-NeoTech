@@ -90,7 +90,10 @@ fn a_steep_stepover_at_or_past_the_ball_diameter_is_refused_by_name() {
 
 #[test]
 fn a_tolerance_at_or_past_half_the_radius_is_refused_by_name() {
-    // sqrt(8·r·tol) reaches the ball diameter 2r at tol = r/2.
+    // #5907 keeps the r/2 bound with the exact law: there the auto step
+    // 2·sqrt(tol·(2r − tol)) is already sqrt(3)·r, a cusp half the ball.
+    let s_half = camcraft_motion::finishing3d::scallop_stepover(R, R / 2.0);
+    assert!((s_half - 3f64.sqrt() * R).abs() <= 1e-12, "auto step at r/2 is {s_half}");
     let f = box_facets();
     for tol in [R / 2.0, R / 2.0 + 0.01] {
         let p = Finish3DParams { tolerance: tol, ..params(FinishPattern::Waterline) };
