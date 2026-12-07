@@ -16,6 +16,8 @@
 //!
 //! Gate map (M4.4): covers app::operation, app::posting, sim::verify, motion::multiaxis.
 
+mod common;
+
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::MoveKind;
@@ -379,23 +381,24 @@ fn a_rough_over_an_oversized_bar_peels_from_the_stock_radius() {
     let report = posting::verification_report(&world);
     assert!(report.problems.iter().all(|p| p.contains(flip)), "only the flip is judged: {:?}", report.problems);
     blocks(&world, "ro-big");
-    // M13.8 air laps: the levels above the part's skin clear one lap,
-    // not the developed strip's two (the seam copy is for planes that
-    // meet the part). Before: 11,967 moves here vs 2,064 on the
-    // matching bar; after: 7,082 - the seven air levels each sweep
-    // half what they did. The matching bar has no air level, so its
-    // program is the unsplit ladder's, move for move.
-    // #3168 (PR #3496) closes each Auto/Zigzag wrap level with a seam
-    // ring: the matching bar went 2,064 -> 2,110 moves (the rings), the
-    // d20 bar 7,648 -> 7,578. The air-lap law above is unchanged (#3774).
-    // #4620: the ladder now keeps the radial stock allowance. The r6.2
-    // matching bar lies inside the r6 wall's leave band, so the rough
-    // peels fewer passes: 2,110 -> 1,606. #4975 (#5004): no level over the skin: 1,031; d20 6,499.
-    let snug = cache(&world_for(Kind::Offset, 12.4, 25.0)).path.moves.len();
-    let big = c.path.moves.len();
-    eprintln!("ROTARY OFFSET | d20 bar {big} moves | d12.4 bar {snug} moves");
-    assert_eq!(snug, 1031,"the matching bar has no air level - its ladder must not move");
-    assert!(big < 9000, "air levels still clear both laps: {big} moves (11,967 when they did)");
+    // #3794: the ladder is pinned by what it does, not by a move count
+    // (the counts moved with each fix: #3168, #4620, #4975). Both bars:
+    // the first level peels the bar's own skin, no level cuts only air
+    // (#4975: none over the skin), and no station is swept twice - the
+    // air levels clear one lap, not the developed strip's two (M13.8).
+    let snug = cache(&world_for(Kind::Offset, 12.4, 25.0)).path.moves;
+    for (moves, bar_r, cap, tag) in [(&c.path.moves, 10.0, 9000, "d20"), (&snug, 6.2, 1500, "d12.4")] {
+        let levels = common::rotary_bar::wrap_levels(moves, bar_r, 16.0);
+        let first = levels.first().map_or(0.0, |l| l.radius);
+        eprintln!("ROTARY OFFSET | {tag} bar | {} moves | {} levels, first r{first:.3}", moves.len(), levels.len());
+        assert!(first < bar_r && first >= bar_r - 0.5 - 1e-6, "{tag}: the first level is not one infeed under the bar's skin: r{first:.3}");
+        for l in &levels {
+            assert!(l.in_stock > 0, "{tag}: the level at r{:.3} cuts only air ({} rings)", l.radius, l.rings);
+            assert!(l.max_lap < std::f64::consts::TAU + 0.2, "{tag}: the level at r{:.3} sweeps one station {:.3} rad, more than one lap", l.radius, l.max_lap);
+        }
+        // A cost guard only: two laps per air level gave 11,967 moves on d20.
+        assert!(moves.len() < cap, "{tag}: {} moves, over the {cap} guard", moves.len());
+    }
 }
 
 /// (station, radius, azimuth) about the bar's axis (z standing, x laid).

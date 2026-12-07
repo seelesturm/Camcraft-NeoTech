@@ -274,3 +274,60 @@ pub fn run(world: &World, cell: f64, pose_tol: f64) -> (Stock, RotaryChordStats,
     let stats = s.simulate_rotary(&op, &ax, pose_tol).expect("the field chords the turn");
     (s, stats, t0.elapsed())
 }
+
+/// One level of a rough wrapped round a bar that stands on world z
+/// (#3794): the tip radius the level cuts at, its ring moves (cut moves
+/// at one radius), how many of them run inside the uncut bar, and the
+/// most azimuth it sweeps at one station (one lap is TAU).
+pub struct WrapLevel {
+    pub radius: f64,
+    pub rings: usize,
+    pub in_stock: usize,
+    pub max_lap: f64,
+}
+
+/// The levels of a standing wrap rough in the order the program first
+/// cuts them. A level is the set of cut moves whose ends sit on one tip
+/// radius (to 0.01 mm); plunges and ramps change the radius and are not
+/// level moves. A ring move is in stock when its ends are inside the
+/// bar of radius `stock_r` and half length `half_l`. The lap of a
+/// station sums the azimuth of the level's moves at that station.
+pub fn wrap_levels(moves: &[Move], stock_r: f64, half_l: f64) -> Vec<WrapLevel> {
+    let rho = |p: Point3| (p.x * p.x + p.y * p.y).sqrt();
+    let az = |p: Point3| p.y.atan2(p.x);
+    let turn = |a: f64, b: f64| (a - b + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
+    let mut levels: Vec<(WrapLevel, Vec<(f64, f64)>)> = Vec::new();
+    for m in moves.iter().filter(|m| m.kind != camcraft_app::cl::MoveKind::Rapid) {
+        let (r0, r1) = (rho(m.from), rho(m.to));
+        if (r0 - r1).abs() > 1e-4 {
+            continue;
+        }
+        let i = match levels.iter().position(|(l, _)| (l.radius - r1).abs() < 0.01) {
+            Some(i) => i,
+            None => {
+                levels.push((WrapLevel { radius: r1, rings: 0, in_stock: 0, max_lap: 0.0 }, Vec::new()));
+                levels.len() - 1
+            }
+        };
+        let (level, laps) = &mut levels[i];
+        level.rings += 1;
+        let inside = |p: Point3| rho(p) < stock_r - 1e-6 && p.z.abs() < half_l;
+        if inside(m.from) && inside(m.to) {
+            level.in_stock += 1;
+        }
+        if (m.from.z - m.to.z).abs() < 1e-6 {
+            let sweep = turn(az(m.to), az(m.from)).abs();
+            match laps.iter_mut().find(|(z, _)| (z - m.to.z).abs() < 1e-3) {
+                Some(lap) => lap.1 += sweep,
+                None => laps.push((m.to.z, sweep)),
+            }
+        }
+    }
+    levels
+        .into_iter()
+        .map(|(mut l, laps)| {
+            l.max_lap = laps.iter().map(|(_, s)| *s).fold(0.0, f64::max);
+            l
+        })
+        .collect()
+}
